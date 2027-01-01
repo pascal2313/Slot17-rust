@@ -1,0 +1,12 @@
+/target
+Cargo.lock
+*.iq
+*.c64
+*.u8
+config.local.toml
+captures/
+logs/
+*.apk
+*.jks
+*.keystore
+android/local.properties

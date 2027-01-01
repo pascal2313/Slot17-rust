@@ -1,0 +1,107 @@
+# Slot17-Rust example configuration
+# 100% standalone & local-only: NO external servers, NO cloud relay, NO outbound traffic.
+# Strictly receive-only detection of public ETSI EN 300 392-2 training sequences.
+
+[sdr]
+# "file" (offline testing), "rtlsdr" (Nooelec RTL-SDR v5), or "airspy" (Airspy Mini)
+driver = "file"
+
+# Optional extra SoapySDR device filter arguments (e.g. "serial=00000001")
+device_args = ""
+
+# Center frequency in Hz:
+# - Airspy Mini (6.0 MS/s): 382_500_000 covers all 200 TETRA uplink channels (380.0 - 385.0 MHz)
+# - Single RTL-SDR v5 (2.56 MS/s): 381_250_000 covers channels 0..99 (380.0 - 382.5 MHz)
+#                                  383_750_000 covers channels 100..199 (382.5 - 385.0 MHz)
+center_freq_hz = 382_500_000
+sample_rate_hz = 6_000_000
+ppm = 0.0
+bias_tee = false
+
+# Seconds to wait at cold boot for USB SDR enumeration in sysfs (0 = fail immediately)
+usb_wait_timeout_s = 15
+# Seconds after startup during which initial USB settling drops are not flagged as session faults
+startup_grace_s = 60
+
+# RTL-SDR manual gain in dB (only used when driver = "rtlsdr")
+rtlsdr_gain_db = 29.7
+
+# Airspy Mini manual stage gains (only used when driver = "airspy")
+airspy_lna_gain = 12     # 0..=14
+airspy_mixer_gain = 12   # 0..=15
+airspy_vga_gain = 12     # 0..=15
+
+[sdr.file]
+# Path to .iq (int16 interleaved LE), .c64 (complex f32 LE), or .u8 (RTL-SDR uint8 IQ)
+path = "capture.iq"
+# Optional override format: "auto", "cs16", "cf32", "cu8"
+format = "auto"
+# Throttle file reading to real-time sample rate (false = process as fast as CPU allows)
+realtime = false
+loop_playback = false
+
+[dsp]
+# Energy gate threshold above per-channel 25th-percentile noise floor (dB)
+# Typical: 6.0 (highway/open), 8.0 (default), 10.0 (dense city)
+threshold_db = 8.0
+# Analysis hop duration in seconds (with 64 ms lookback overlap)
+window_hop_s = 0.25
+window_overlap_s = 0.064
+# Check every channel and every burst (200 = the whole band)
+max_candidates_per_window = 200
+max_bursts_per_candidate = 16
+# Time limit per 250 ms window in seconds; what is left over is counted as "Skipped" on the web page
+confirm_budget_s = 0.18
+
+[gpio]
+# Standalone physical alerts via Linux /dev/gpiochip* (works on Raspberry Pi & Orange Pi)
+enabled = false
+chip = "/dev/gpiochip0"
+status_led_line = 17
+burst_led_line = 27
+# Optional active piezo buzzer GPIO line for standalone audio beeps (omit or comment out to disable)
+# buzzer_line = 22
+buzzer_min_snr_db = 18.0
+buzzer_cooldown_ms = 4000
+active_low = false
+
+[ble]
+# Direct Bluetooth Low Energy (BLE) connection to phone — NO Wi-Fi hotspot or server needed!
+# Phone keeps 4G/5G internet + wireless CarPlay / Android Auto (Waze) while receiving alerts.
+enabled = true
+name = "Slot17"
+# Leave empty "" to auto-generate and save a persistent 27-char pairing code on first boot:
+pairing_code = ""
+pairing_code_file = "/var/lib/slot17-rust/bluetooth_code.txt"
+
+[web]
+# Local-only configuration and diagnostics page on the Pi; no cloud relay or phone event server.
+# Set false for pure headless LED/buzzer/Bluetooth mode.
+enabled = true
+bind = "0.0.0.0:5732"
+# Optional key protecting the local administration page and its controls.
+viewer_key = ""
+
+[recorder]
+# Evidence recorder: keeps the raw signal so that a missed vehicle can be examined afterwards.
+# The buttons on the web page (and a mark from the phone) save pre_s before and post_s after now.
+enabled = false
+dir = "/var/lib/slot17-rust/recordings"
+# Raw signal kept in RAM: 24 MB per second at 6 MS/s, so 60 s = 1.4 GB (Orange Pi with 1 GB: 8)
+ring_s = 60.0
+pre_s = 30.0
+post_s = 10.0
+# Strongest rejected bursts stored per 250 ms window, next to every confirmed one
+rejected_per_window = 4
+max_snippet_mb = 2000
+# When max_mb is used, or less than min_free_mb is left, the least important recordings are deleted:
+# first tests and "saw nothing", then "other", then reported vehicles, and missed vehicles last
+max_mb = 28000
+min_free_mb = 4000
+
+[logger]
+# Temporary RAM-only JSONL event logger (0 SD-card wear, automatically cleared on reboot)
+enabled = true
+dir = "/run/slot17/logs"
+# Maximum total RAM size in MB (rotates events.jsonl -> events.prev.jsonl at 50% budget)
+max_mb = 16

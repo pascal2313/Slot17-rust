@@ -1,0 +1,7 @@
+# Target-specific configuration for ARM64 Linux SBCs:
+# - Raspberry Pi Zero 2 W (Cortex-A53)
+# - Orange Pi 3 / Allwinner H6 (Cortex-A53)
+# - Raspberry Pi 4 (Cortex-A72, 100% compatible superset of Cortex-A53 + NEON)
+[target.aarch64-unknown-linux-gnu]
+linker = "aarch64-linux-gnu-gcc"
+rustflags = ["-C", "target-cpu=cortex-a53"]

@@ -1,0 +1,49 @@
+[Unit]
+Description=Slot17-Rust Standalone TETRA Burst Detector (Receive-Only, ETSI Training Patterns)
+After=network.target bluetooth.service
+Wants=bluetooth.service
+
+[Service]
+Type=simple
+# Adjust User= to your SBC login user (e.g. 'pi' on Raspberry Pi OS, 'orangepi' on Armbian)
+User=pi
+SupplementaryGroups=plugdev gpio bluetooth
+WorkingDirectory=/etc/slot17-rust
+ExecStartPre=-+/usr/sbin/rfkill unblock bluetooth
+ExecStartPre=-+/usr/bin/timeout 2 /usr/bin/btmgmt --index 0 connectable on
+ExecStart=/usr/local/bin/slot17-rust --config /etc/slot17-rust/config.toml
+
+# CRITICAL AIRSPY MINI HARDWARE RULE:
+# Never automatically restart/reopen a wedged USB session in a loop.
+Restart=no
+
+# Scheduling priority so USB sample transfers & DSP preempt background OS tasks
+Nice=-5
+
+# Runtime & persistent BLE pairing-code state (fits easily on 512 MB Pi Zero 2 W)
+RuntimeDirectory=slot17 slot17/logs
+RuntimeDirectoryMode=0755
+StateDirectory=slot17-rust
+StateDirectoryMode=0700
+ReadWritePaths=/var/lib/slot17-rust /run/slot17
+# ~70 MB of sample buffers + 16 MB of RAM log; the evidence recorder adds 24 MB per second of
+# rewind (ring_s = 60 -> 1.4 GB). Without the recorder 256M is enough.
+MemoryMax=2G
+# Lets the program finish a recording that is being saved
+KillSignal=SIGINT
+UMask=0077
+TimeoutStopSec=15
+
+# Filesystem & privilege hardening (Note: PrivateDevices MUST remain 'no' for /dev/bus/usb & /dev/gpiochip*)
+NoNewPrivileges=yes
+PrivateDevices=no
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+
+Environment="RUST_LOG=info"
+
+[Install]
+WantedBy=multi-user.target

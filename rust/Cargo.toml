@@ -1,0 +1,73 @@
+[package]
+name = "slot17-rust"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.75"
+description = "Lightweight, standalone, zero-alloc f32 TETRA burst detector (public ETSI training patterns)"
+license = "PolyForm-Noncommercial-1.0.0"
+
+[lib]
+name = "slot17_rust"
+path = "src/lib.rs"
+
+[[bin]]
+name = "slot17-rust"
+path = "src/main.rs"
+
+[features]
+default = ["gpio", "ble"]
+# Live hardware features for Linux SBC builds (Raspberry Pi 4 / Zero 2 W / Orange Pi 3):
+soapy = ["dep:soapysdr"]
+gpio = ["dep:gpiocdev"]
+# Direct Bluetooth Low Energy link to the original Slot17 phone app (Linux BlueZ via D-Bus)
+ble = ["dep:bluer"]
+
+[dependencies]
+axum = { version = "0.7", features = ["ws"] }
+clap = { version = "4.5", features = ["derive"] }
+flate2 = "1.0"
+futures-util = { version = "0.3", default-features = false, features = ["std", "sink"] }
+hmac = "0.12"
+sha2 = "0.10"
+num-complex = "0.4"
+rtrb = "0.3"
+rustfft = "6.2"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+soapysdr = { version = "0.4", optional = true }
+thiserror = "1.0"
+tokio = { version = "1.40", features = ["rt", "net", "sync", "time", "macros", "signal"] }
+tokio-stream = { version = "0.1", features = ["sync"] }
+toml = "0.8"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gpiocdev = { version = "0.7", optional = true }
+bluer = { version = "0.17", features = ["bluetoothd"], optional = true }
+
+[dev-dependencies]
+criterion = "0.5"
+tokio-tungstenite = "0.24"
+
+[[bench]]
+name = "dsp_bench"
+harness = false
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[profile.bench]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+
+[profile.test]
+opt-level = 2

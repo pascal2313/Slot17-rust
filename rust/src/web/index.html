@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b0e13">
+  <title>Slot17 Rust · Local control</title>
+  <style>
+    :root { color-scheme: dark; font: 16px system-ui, sans-serif; background: #0b0e13; color: #e8edf4; }
+    * { box-sizing: border-box; }
+    body { margin: 0 auto; max-width: 1040px; padding: 24px; }
+    h1, h2, p { margin-top: 0; }
+    h1 { margin-bottom: 4px; font-size: 1.6rem; }
+    h2 { font-size: 1rem; }
+    .muted, small { color: #99a6b5; }
+    header, section { margin-bottom: 18px; }
+    .card { padding: 18px; border: 1px solid #232b38; border-radius: 12px; background: #131821; }
+    .status { display: flex; align-items: center; gap: 10px; }
+    .dot { width: 10px; height: 10px; border-radius: 50%; background: #99a6b5; }
+    .dot.running { background: #2fd26b; }
+    .dot.degraded, .dot.stopped { background: #f5c542; }
+    .dot.error { background: #ff4d4f; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; }
+    .metric { padding: 12px; border-radius: 8px; background: #1b2230; }
+    .metric span { display: block; color: #99a6b5; font-size: .85rem; }
+    .metric b { display: block; margin-top: 5px; overflow-wrap: anywhere; }
+    .controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 18px; align-items: center; }
+    label { display: block; margin-bottom: 8px; }
+    input[type=range] { width: 100%; }
+    input[type=checkbox] { width: 20px; height: 20px; vertical-align: middle; }
+    button, .button { display: inline-block; padding: 10px 14px; border: 1px solid #344155; border-radius: 8px; background: #1b2230; color: inherit; cursor: pointer; text-decoration: none; }
+    button:hover, .button:hover { background: #263248; }
+    button:disabled { opacity: .55; cursor: wait; }
+    .actions { display: flex; flex-wrap: wrap; gap: 10px; }
+    #error { color: #ff8c8c; }
+    #notice { color: #8de5a8; }
+    footer { padding: 8px 0; color: #99a6b5; font-size: .85rem; }
+    @media (max-width: 520px) { body { padding: 14px; } }
+  </style>
+</head>
+<body>
+  <header class="card">
+    <h1>Slot17 Rust</h1>
+    <p class="muted">Local configuration and diagnostics. No cloud relay or phone event server.</p>
+    <div class="status"><i class="dot" id="stateDot"></i><b id="state">Connecting to the Pi…</b><span class="muted" id="updated"></span></div>
+    <p id="error" role="alert" hidden></p>
+    <p id="notice" role="status" hidden></p>
+  </header>
+
+  <section class="card">
+    <h2>Receiver and detector</h2>
+    <div class="grid">
+      <div class="metric"><span>SDR source</span><b id="source">—</b></div>
+      <div class="metric"><span>Frequency / sample rate</span><b id="frequency">—</b></div>
+      <div class="metric"><span>Channels monitored</span><b id="channels">—</b></div>
+      <div class="metric"><span>DSP threshold</span><b id="thresholdValue">—</b></div>
+      <div class="metric"><span>Noise floor</span><b id="noise">—</b></div>
+      <div class="metric"><span>ADC / USB drops</span><b id="receiver">—</b></div>
+      <div class="metric"><span>DSP / system CPU</span><b id="cpu">—</b></div>
+      <div class="metric"><span>Temperature / free memory</span><b id="host">—</b></div>
+      <div class="metric"><span>Windows / detections</span><b id="counts">—</b></div>
+      <div class="metric"><span>Skipped / partly checked</span><b id="skipped">&mdash;</b></div>
+      <div class="metric"><span>Bluetooth</span><b id="bluetooth">—</b></div>
+      <div class="metric"><span>RAM log</span><b id="logger">—</b></div>
+      <div class="metric"><span>Rewind / files / disk</span><b id="recorder">—</b></div>
+      <div class="metric"><span>Recorder</span><b id="recorderMessage">—</b></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Configuration and checks</h2>
+    <div class="controls">
+      <div>
+        <label for="threshold">Live DSP detection threshold: <b id="thresholdOut">—</b></label>
+        <input id="threshold" type="range" min="3" max="30" step="0.5" value="8">
+      </div>
+      <label><input id="mute" type="checkbox"> Mute the Pi buzzer</label>
+    </div>
+    <div class="actions">
+      <button id="saveMissed" type="button">Save: vehicle seen, NOT reported</button>
+      <button id="saveFound" type="button">Save: vehicle seen and reported</button>
+      <button id="testAlert" type="button">Test LED / buzzer</button>
+      <button id="refresh" type="button">Refresh status</button>
+      <a class="button" href="/api/events.jsonl">Download RAM event log</a>
+    </div>
+    <p class="muted" id="help">The threshold and buzzer mute apply immediately for this run.</p>
+  </section>
+
+  <footer>Updates every 3 seconds · This page communicates only with the local Slot17 Pi.</footer>
+
+  <script>
+    const $ = id => document.getElementById(id);
+    const error = message => { $("error").textContent = message; $("error").hidden = !message; };
+    const notice = message => {
+      $("notice").textContent = message;
+      $("notice").hidden = !message;
+      if (message) setTimeout(() => { $("notice").hidden = true; }, 3500);
+    };
+    const number = (value, digits = 1, suffix = "") =>
+      Number.isFinite(value) ? `${value.toFixed(digits)}${suffix}` : "—";
+
+    async function refreshStatus() {
+      try {
+        const response = await fetch("/api/ui-status", { cache: "no-store", credentials: "same-origin" });
+        if (!response.ok) throw new Error(`Status request failed (HTTP ${response.status})`);
+        const data = await response.json();
+        $("state").textContent = data.state || "unknown";
+        $("stateDot").className = `dot ${["running", "degraded", "stopped"].includes(data.state) ? data.state : "error"}`;
+        $("source").textContent = data.source || "—";
+        $("frequency").textContent = `${number(data.center_freq_hz / 1e6, 3, " MHz")} / ${number(data.sample_rate_hz / 1e6, 2, " MS/s")}`;
+        $("channels").textContent = data.monitored_channels ?? "—";
+        $("thresholdValue").textContent = number(data.threshold_db, 1, " dB");
+        $("noise").textContent = number(data.noise_floor_dbfs, 1, " dBFS");
+        $("receiver").textContent = `${data.adc_saturated ? "ADC clipping" : "ADC OK"} / ${data.fault_drops ?? 0} drops`;
+        $("cpu").textContent = `${number(data.dsp_cpu_pct, 1)}% / ${number(data.sys_cpu_pct, 1)}%`;
+        $("host").textContent = `${number(data.temp_c, 1, " °C")} / ${number(data.mem_free_mb, 0, " MB")}`;
+        $("counts").textContent = `${data.total_windows ?? 0} / ${data.total_matches ?? 0}`;
+        $("skipped").textContent = `${data.total_unchecked ?? 0} / ${data.total_partial ?? 0}`;
+        $("bluetooth").textContent = data.bluetooth ? (data.bluetooth.state || "enabled") : "disabled";
+        $("logger").textContent = data.logger?.enabled
+          ? `${data.logger.written_events} events · ${number(data.logger.total_bytes / 1024, 1, " KB")}`
+          : "disabled";
+        const rec = data.recorder;
+        $("recorder").textContent = rec
+          ? `${number(rec.buffered_s, 0, " s")} / ${rec.saved_files} / ${number(rec.used_mb / 1024, 1)} of ${number(rec.max_mb / 1024, 0, " GB")}`
+          : "off";
+        $("recorderMessage").textContent = rec ? `${rec.saving ? "BUSY: " : ""}${rec.message}` : "off";
+        $("threshold").value = data.threshold_db;
+        $("thresholdOut").textContent = number(data.threshold_db, 1, " dB");
+        $("mute").checked = !!data.buzzer_muted;
+        $("updated").textContent = `Updated ${new Date().toLocaleTimeString()}`;
+        error("");
+      } catch (e) {
+        error(e instanceof Error ? e.message : "Could not read Pi status");
+        $("state").textContent = "Status unavailable";
+        $("stateDot").className = "dot error";
+      }
+    }
+
+    async function updateRuntime(body, successMessage) {
+      const buttons = [...document.querySelectorAll("button")];
+      buttons.forEach(button => { button.disabled = true; });
+      try {
+        const response = await fetch("/api/runtime", {
+          method: "POST",
+          cache: "no-store",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body)
+        });
+        if (!response.ok) throw new Error(`Setting update failed (HTTP ${response.status})`);
+        const result = await response.json();
+        notice(result.message || successMessage);
+        await refreshStatus();
+      } catch (e) {
+        error(e instanceof Error ? e.message : "Could not update Pi setting");
+      } finally {
+        buttons.forEach(button => { button.disabled = false; });
+      }
+    }
+
+    $("threshold").addEventListener("change", event => {
+      const value = Number(event.target.value);
+      $("thresholdOut").textContent = number(value, 1, " dB");
+      updateRuntime({ threshold_db: value }, "DSP threshold updated for this run.");
+    });
+    $("mute").addEventListener("change", event => {
+      updateRuntime({ buzzer_muted: event.target.checked }, "Buzzer setting updated.");
+    });
+    $("testAlert").addEventListener("click", () => updateRuntime({ test_alert: true }, "Test alert requested."));
+    $("saveMissed").addEventListener("click", () => updateRuntime({ save_recording: "missed" }, "Saving."));
+    $("saveFound").addEventListener("click", () => updateRuntime({ save_recording: "reported" }, "Saving."));
+    $("refresh").addEventListener("click", refreshStatus);
+
+    refreshStatus();
+    setInterval(refreshStatus, 3000);
+  </script>
+</body>
+</html>

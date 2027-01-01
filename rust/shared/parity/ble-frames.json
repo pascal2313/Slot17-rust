@@ -1,0 +1,338 @@
+{
+  "about": "Frames of the Bluetooth link (p0/bluetooth_frames.py). Every app must decode each frame to `decoded` with `key`, refuse `tampered`, and give each match id its `key`. 1.6.0: each of `messages` is pieces that put together and inflated (raw DEFLATE) give `json`; each of `operations` is the control frames an app writes for `op`.",
+  "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+  "key_id": "630dcd29",
+  "can": [
+    "state",
+    "ops",
+    "files"
+  ],
+  "frames": [
+    {
+      "name": "status",
+      "hex": "010107b0075101000000020040380000250000000000f0000c000400f0fff73d7af340f05a97",
+      "decoded": {
+        "kind": "status",
+        "boot": 1359458311,
+        "counter": 1,
+        "detector": {
+          "state": "running",
+          "windows": 14400,
+          "hits": 37,
+          "quiet_windows": 0,
+          "quiet_alarm_windows": 240,
+          "whole_band_windows": 12,
+          "heartbeat_unchanged_s": 0.4,
+          "floor_db": -1.6
+        }
+      }
+    },
+    {
+      "name": "matches",
+      "hex": "010207b0075102000000028a81a209287b91709a002802780001e226d52e2585f5ae09000080dc0503c0bd843320c09f52",
+      "decoded": {
+        "kind": "matches",
+        "boot": 1359458311,
+        "counter": 2,
+        "matches": [
+          {
+            "key": "8a81a209287b9170",
+            "ch": 154,
+            "strength_db": 55.2,
+            "age_s": 0.12,
+            "rule": "standard"
+          },
+          {
+            "key": "e226d52e2585f5ae",
+            "ch": 9,
+            "strength_db": null,
+            "age_s": 1.5,
+            "rule": "coherent"
+          }
+        ]
+      }
+    },
+    {
+      "name": "channels",
+      "hex": "010307b0075103000000029a00a1923a00280201000300118a81a209090007053a0000800f00010006e226d52e8d3e66c69e26ae95",
+      "decoded": {
+        "kind": "channels",
+        "boot": 1359458311,
+        "counter": 3,
+        "channels": [
+          {
+            "ch": 154,
+            "freq_mhz": 383.8625,
+            "strength_db": 55.2,
+            "age_s": 0.1,
+            "hits_60s": 3,
+            "rising": true,
+            "call": false,
+            "approx_time": false,
+            "activity": "active",
+            "burst": "8a81a209"
+          },
+          {
+            "ch": 9,
+            "freq_mhz": 380.2375,
+            "strength_db": null,
+            "age_s": 1.5,
+            "hits_60s": 1,
+            "rising": false,
+            "call": true,
+            "approx_time": true,
+            "activity": null,
+            "burst": "e226d52e"
+          }
+        ]
+      }
+    },
+    {
+      "name": "reply",
+      "hex": "010407b0075104000000020115426c7565746f6f7468206e616d653a2043617220325f7538bb5b2c85f1",
+      "decoded": {
+        "kind": "reply",
+        "boot": 1359458311,
+        "counter": 4,
+        "action": "rename",
+        "ok": true,
+        "text": "Bluetooth name: Car 2"
+      }
+    }
+  ],
+  "messages": [
+    {
+      "name": "state",
+      "kind": "state",
+      "frames": [
+        "010507b007510500000001000000040085524b8f9b3010fe2b68ce140169d294e34a957ae8b6abe6d628420e0cc1023c963d24daaef8ef1d1392664feb8b1fe3f95ef61b9ca1c862f0ac18a178034fa3ab6405c77e4426e216a48ade6b32729aa7f926cbf2fc53b64ec394cee34f79515cb5e56a9b27ebe7ef7f438b51d6b7c4a53a61e9a1489334861a192b2637135d1965266bb1961687ca9391bb7bd8b16c861dabbe2f228715ea33bac87cea9ef25e46633d",
+        "010507b0075106000000010001000400abc1f618f9b9289354a5f130c550b5ca18ec43ef21862188c165d3a0e2d1cd3b29b84e882c5dd051d3c8b2a79397c910ebe6551635cdfae2f7f6476bc931089ad5413be360cb0a8acfdb248f61b4ac87d9e426cb83cd9e545d664330bd1548edbbb27188e5e9282d6996ac4471af4d17a0ce5a4908860c0619c81772ddac7cbaab925b76942c250228d88d287ec934fa24b6eaeb895cf6d4f045b91064a2751ed62d10a8",
+        "010507b007510700000001000200040069966c92f49d078108cf776dbe252f20469e63cedea8211ced7ae2eccb6cf9e82ba78f3782183a7c2db5ec60b34aebaacebfc2748f4be0b5641274efe1e921390a71938923e5a305fb10efe1e7d5a7d45e7eff7afaf1ed797e8268b10f07097af93612e87a1222b2015c688202f5c110b44e9b707379f09be3fa1ab37c43a5fb60579db18ec844dc62f4a2c5d1c270fc60fc6778f84bf71f8d861f59742f8bb7f5796af6",
+        "010507b0075108000000010003000400603a4cff0077c8cbda966bffa4"
+      ],
+      "json": {
+        "v": 1,
+        "state": {
+          "source": "bluetooth",
+          "session": "20261122-150122-000000Z_watch_382.5MHz",
+          "snapshot_age_s": 0.0,
+          "detector": {
+            "state": "stopped",
+            "reasons": [
+              "StreamStall: receiver sample stream stalled"
+            ]
+          },
+          "channels": [],
+          "matches": [],
+          "features": [
+            "mark",
+            "poweroff",
+            "logs",
+            "notify",
+            "doctor",
+            "bluetooth",
+            "support"
+          ],
+          "pi": {
+            "temp_c": 48.2,
+            "uptime_s": 612.0,
+            "load_1m": 0.8,
+            "disk_free_gb": 401.3
+          },
+          "link": {
+            "via": "none",
+            "networks": []
+          },
+          "notify": {
+            "pushover": true,
+            "configured": true
+          },
+          "software": "1.6.0",
+          "bluetooth": {
+            "on": true,
+            "state": "connected",
+            "name": "Slot17",
+            "subscribed": true,
+            "key_id": "630dcd29"
+          },
+          "doctor": {
+            "items": [
+              [
+                "Bluetooth",
+                "ok",
+                "on, as Slot17"
+              ],
+              [
+                "Network",
+                "PROBLEM",
+                "no network"
+              ]
+            ],
+            "age_s": 12.5
+          }
+        },
+        "ops": [
+          {
+            "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "kind": "mark",
+            "state": "done",
+            "detail": "Saved on the Pi"
+          },
+          {
+            "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "kind": "poweroff",
+            "state": "sent",
+            "detail": ""
+          }
+        ]
+      }
+    },
+    {
+      "name": "file",
+      "kind": "file",
+      "frames": [
+        "010607b007510900000002000000020001cc0033ff7b2276223a312c226f70223a226363636363636363636363636363636363636363636363636363636363636363222c226b696e64223a2270692d6c6f67222c2274657874223a223d3d206a6f75726e616c203d3d5c6e626c7565746f6f74683a207374617274696e67206f6e2032433a43463a36373a39333a41343a38452061732027536c6f743137275c6e4465746563746f722066615723545dbbcac5e0",
+        "010607b007510a000000020001000200696c65643a2053747265616d5374616c6c3a2072656365697665722073616d706c652073747265616d207374616c6c65645c6e227dad46cddb2009944b"
+      ],
+      "json": {
+        "v": 1,
+        "op": "cccccccccccccccccccccccccccccccc",
+        "kind": "pi-log",
+        "text": "== journal ==\nbluetooth: starting on 2C:CF:67:93:A4:8E as 'Slot17'\nDetector failed: StreamStall: receiver sample stream stalled\n"
+      }
+    }
+  ],
+  "operations": [
+    {
+      "op": {
+        "kind": "mark",
+        "id": "dddddddddddddddddddddddddddddddd",
+        "label": "police",
+        "age_s": 1.5,
+        "phone_utc": 1795434100.25,
+        "note": "two cars, blue lights, on the A12 towards Arnhem; a note long enough for a second piece"
+      },
+      "text": "{\"kind\":\"mark\",\"id\":\"dddddddddddddddddddddddddddddddd\",\"label\":\"police\",\"age_s\":1.5,\"phone_utc\":1795434100.25,\"note\":\"two cars, blue lights, on the A12 towards Arnhem; a note long enough for a second piece\"}",
+      "boot": 1359458311,
+      "counter": 9,
+      "message": 10775,
+      "frames": [
+        "011007b007510900000003a0172a000002007b226b696e64223a226d61726b222c226964223a226464646464646464646464646464646464646464646464646464646464646464222c226c6162656c223a22706f6c696365222c226167655f73223a312e352c2270686f6e655f757463223a313739353433343130302e32352c226e6f7465223a2274776f20636172732c20626c7565206c69676874732c206f6e207468652041313220746f4c18ba52e3a50e5e",
+        "011007b0075109000000033b172a0100020077617264732041726e68656d3b2061206e6f7465206c6f6e6720656e6f75676820666f722061207365636f6e64207069656365227de64325cfad04e77b"
+      ]
+    }
+  ],
+  "controls": [
+    {
+      "action": "rename",
+      "name": "Car 2",
+      "boot": 1359458311,
+      "counter": 3,
+      "hex": "011007b0075103000000020543617220320eaca991c7616668"
+    },
+    {
+      "action": "off",
+      "name": "",
+      "boot": 1359458311,
+      "counter": 4,
+      "hex": "011007b00751040000000100798733d94664753b"
+    }
+  ],
+  "tampered": "010207b0075102000000028a80a209287b91709a002802780001e226d52e2585f5ae09000080dc0503c0bd843320c09f52",
+  "match_keys": [
+    {
+      "id": "20261122-150122-000000Z_watch_382.5MHz/9f2c",
+      "key": "8a81a209287b9170"
+    },
+    {
+      "id": "20261122-150122-000000Z_watch_382.5MHz/a03e",
+      "key": "e226d52e2585f5ae"
+    }
+  ],
+  "sequence": [
+    {
+      "boot": 7,
+      "counter": 1,
+      "accept": true
+    },
+    {
+      "boot": 7,
+      "counter": 2,
+      "accept": true
+    },
+    {
+      "boot": 7,
+      "counter": 2,
+      "accept": false
+    },
+    {
+      "boot": 9,
+      "counter": 1,
+      "accept": true
+    },
+    {
+      "boot": 7,
+      "counter": 3,
+      "accept": false
+    },
+    {
+      "boot": 9,
+      "counter": 2,
+      "accept": true
+    }
+  ],
+  "pairing_codes": [
+    {
+      "bytes": "00000000000000000000000000000000",
+      "code": "0000-0000-0000-0000-0000-0000-00W",
+      "key": "c112d5698442b588bf09d4eb2590a2046424cd6e703fd9185e801f769f8d2460",
+      "key_id": "148ce64e"
+    },
+    {
+      "bytes": "000102030405060708090a0b0c0d0e0f",
+      "code": "000G-40R4-0M30-E209-185G-R38E-1W1",
+      "key": "c6c21da8b4398a797dda8f5075065b493d8b95010db7b352681c187a5d645da7",
+      "key_id": "1fa48667"
+    },
+    {
+      "bytes": "fffefdfcfbfaf9f8f7f6f5f4f3f2f1f0",
+      "code": "ZZZF-VZ7V-ZBWZ-HXZP-YQTF-7WQH-Y0T",
+      "key": "5c600769ad492b45be8f91a60c51072825c14894ffba82d7e23e1abad9d0dc5d",
+      "key_id": "45a9ab3a"
+    },
+    {
+      "bytes": "7f3a9c11d02e45b8a6c3f00e91d25b47",
+      "code": "FWX9-R4EG-5S2V-H9P3-Y079-3MJV-8W8",
+      "key": "0e12be546816a1a77140c7df04285c84fb94706dd79b0fde8d52bbf8720d231e",
+      "key_id": "94a23956"
+    }
+  ],
+  "pairing_codes_typed": [
+    {
+      "typed": "000g 40r4 0m30 e209 185g r38e 1w1",
+      "bytes": "000102030405060708090a0b0c0d0e0f"
+    },
+    {
+      "typed": "000G40R40M30E209185GR38E1W1",
+      "bytes": "000102030405060708090a0b0c0d0e0f"
+    },
+    {
+      "typed": "OOOO-OOOO-OOOO-OOOO-OOOO-OOOO-OOW",
+      "bytes": "00000000000000000000000000000000"
+    },
+    {
+      "typed": "bluetooth_code=000G-40R4-0M30-E209-185G-R38E-1W1",
+      "bytes": "000102030405060708090a0b0c0d0e0f"
+    },
+    {
+      "typed": "000G\u00a040R4\u00a00M30\u00a0E209\u00a0185G\u00a0R38E\u00a01W1",
+      "bytes": "000102030405060708090a0b0c0d0e0f"
+    }
+  ],
+  "pairing_codes_refused": [
+    "000G-40R4-0M30-E209-185G-R38E-1W0",
+    "000G-40R4-0M30-E209-185G-R38E-1",
+    "000G-40R4-0M30-E209-185G-R38E-1W1A",
+    "U00G-40R4-0M30-E209-185G-R38E-1W1"
+  ]
+}

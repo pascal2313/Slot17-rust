@@ -1,0 +1,7 @@
+# Non-root USB access for Nooelec RTL-SDR v5 (RTL2832U) & Airspy Mini
+SUBSYSTEM=="usb", ATTR{idVendor}=="0bda", ATTR{idProduct}=="2838", GROUP="plugdev", MODE="0660"
+SUBSYSTEM=="usb", ATTR{idVendor}=="0bda", ATTR{idProduct}=="2832", GROUP="plugdev", MODE="0660"
+SUBSYSTEM=="usb", ATTR{idVendor}=="1d50", ATTR{idProduct}=="60a1", GROUP="plugdev", MODE="0660"
+
+# Non-root Linux GPIO character device v2 access (Raspberry Pi OS & Armbian Orange Pi 3)
+SUBSYSTEM=="gpio", KERNEL=="gpiochip*", GROUP="gpio", MODE="0660"

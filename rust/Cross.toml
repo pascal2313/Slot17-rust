@@ -1,0 +1,11 @@
+[target.aarch64-unknown-linux-gnu]
+pre-build = [
+    "dpkg --add-architecture arm64",
+    "apt-get update",
+    "apt-get install --assume-yes --no-install-recommends pkg-config libclang-dev libsoapysdr-dev:arm64 libdbus-1-dev:arm64",
+]
+
+[target.aarch64-unknown-linux-gnu.env]
+passthrough = [
+    "RUSTFLAGS",
+]
