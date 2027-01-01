@@ -1,7 +1,0 @@
-# For running the offline tests on a development computer.
-# On the Pi, use Debian's packages instead: see requirements-pi.txt and the README.
-numpy
-scipy
-psutil
-ruff
-cryptography
