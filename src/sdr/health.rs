@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 /// is flagged as `adc_saturated` (identical to `Slot17-main` `p0/pipeline.py:135`).
 pub const ADC_SATURATION_FRACTION_THRESHOLD: f32 = 0.001;
 
-/// Default USB stall threshold (`3.0 s` without samples) matching `receiver_rtlsdr.py:SILENT_S`.
+/// Default USB stall threshold (`3.0 s` without samples).
 pub const DEFAULT_USB_STALL_TIMEOUT: Duration = Duration::from_secs(3);
 
 /// Lost samples make the detector "degraded" for this long after the last loss (Slot17 1.13.0), not for the rest of

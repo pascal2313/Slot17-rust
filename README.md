@@ -28,7 +28,7 @@ Slot17-Rust luistert op een kleine computer in de auto (Raspberry Pi of Orange P
 | `android/` | Broncode van de Android-app met het balkje (Kotlin, versie 1.14.0) |
 | [`Slot17-Balk-1.14.0.apk`](Slot17-Balk-1.14.0.apk) | Dezelfde app, klaar om te installeren |
 | `shared/parity/` | Testgegevens voor de Android-app |
-| `deploy/` | systemd-service, udev-regels en blacklist voor de tv-driver |
+| `deploy/` | systemd-service en udev-regels |
 | `config.example.toml` | Voorbeeldconfiguratie met uitleg per instelling |
 | `tests/`, `benches/` | Tests en snelheidsmetingen |
 | `PLAN.md` | Het oorspronkelijke ontwerpplan; de code wijkt daar op punten van af |
@@ -44,13 +44,7 @@ Slot17-Rust luistert op een kleine computer in de auto (Raspberry Pi of Orange P
 ## Benodigdheden
 
 - **Computer:** Raspberry Pi 4, Raspberry Pi Zero 2 W of Orange Pi 3, met een 64-bit Linux
-- **Ontvanger**, een van deze twee:
-
-| Ontvanger | Bereik | Kanalen |
-|---|---|---|
-| Airspy Mini (6 MS/s) | 380,0–385,0 MHz | alle 200 |
-| Nooelec RTL-SDR v5 (2,56 MS/s) | 2,5 MHz naar keuze | 100 |
-
+- **Ontvanger:** Airspy Mini. Die dekt in één keer de hele band van 380,0 tot 385,0 MHz, alle 200 kanalen. Andere ontvangers worden niet ondersteund
 - **Antenne** geschikt voor ongeveer 380–385 MHz
 - **Telefoon** met Android 8 of nieuwer, voor het balkje
 - Optioneel: twee leds en een actieve pieper
@@ -64,7 +58,7 @@ Je kunt op de Pi zelf bouwen, zoals hieronder. Voor een Pi Zero 2 W is [bouwen o
 ```bash
 sudo apt update
 sudo apt install -y git build-essential pkg-config libclang-dev libdbus-1-dev bluez rfkill \
-    libsoapysdr-dev soapysdr-tools soapysdr-module-rtlsdr soapysdr-module-airspy gpiod
+    libsoapysdr-dev soapysdr-tools soapysdr-module-airspy gpiod
 ```
 
 Installeer ook [Rust](https://rustup.rs) (1.75 of nieuwer).
@@ -80,7 +74,6 @@ cargo build --release --features soapy,gpio,ble
 **3. Stel de rechten voor USB en GPIO in**
 
 ```bash
-sudo cp deploy/slot17-blacklist-dvb.conf /etc/modprobe.d/
 sudo cp deploy/99-slot17-sdr-gpio.rules /etc/udev/rules.d/
 sudo groupadd -f gpio && sudo groupadd -f plugdev
 sudo usermod -aG plugdev,gpio $USER
@@ -96,7 +89,7 @@ sudo cp config.example.toml /etc/slot17-rust/config.toml
 sudo nano /etc/slot17-rust/config.toml
 ```
 
-Zet in elk geval `driver` op `"airspy"` of `"rtlsdr"`. In het voorbeeld staat `"file"`, en dan leest het programma een bestand in plaats van je ontvanger. Zie [Instellen](#instellen).
+Zet in elk geval `driver` op `"airspy"`. In het voorbeeld staat `"file"`, en dan leest het programma een bestand in plaats van je ontvanger. Zie [Instellen](#instellen).
 
 **5. Stel Bluetooth in**
 
@@ -210,17 +203,6 @@ bias_tee = false
 
 > De Airspy Mini kan vastlopen als hij steeds opnieuw wordt geopend. Daarom start de service na een fout **niet** vanzelf opnieuw (`Restart=no`). Laat dat zo.
 
-### Nooelec RTL-SDR v5
-
-```toml
-[sdr]
-driver = "rtlsdr"
-center_freq_hz = 381_250_000   # 380,0-382,5 MHz; gebruik 383_750_000 voor 382,5-385,0 MHz
-sample_rate_hz = 2_560_000
-rtlsdr_gain_db = 29.7
-bias_tee = false               # laat uit bij een passieve antenne
-```
-
 ### Gevoeligheid en drukke gebieden
 
 ```toml
@@ -238,9 +220,9 @@ Heb je nog een oude configuratie met `8` en `6` bij de twee `max_`-regels? Zet d
 | Optie | Wat het doet |
 |---|---|
 | `-c`, `--config <bestand>` | Configuratiebestand |
-| `--driver <file\|rtlsdr\|airspy>` | Kies de ontvanger |
-| `-i`, `--input <bestand>` | Speel een opname af (`.iq`, `.c64` of `.u8`) |
-| `--center-freq-hz`, `--sample-rate-hz` | Andere frequentie of samplesnelheid |
+| `--driver <file\|airspy>` | Lees een bestand of de Airspy Mini |
+| `-i`, `--input <bestand>` | Speel een opname af (`.iq` of `.c64`) |
+| `--center-freq-hz`, `--sample-rate-hz` | Andere frequentie of samplesnelheid (6000000 of 3000000) |
 | `--threshold-db <dB>` | Andere detectiedrempel |
 | `--bind <adres:poort>` | Ander adres voor de webpagina |
 | `--no-web`, `--no-ble`, `--no-log` | Zet de webpagina, Bluetooth of het logboek uit |
@@ -301,7 +283,7 @@ cross build --release --target aarch64-unknown-linux-gnu --features soapy,gpio,b
 Kopieer `target/aarch64-unknown-linux-gnu/release/slot17-rust` naar `/usr/local/bin/` op de Pi. Daar heb je geen Rust nodig, wel deze pakketten:
 
 ```bash
-sudo apt install -y bluez rfkill libsoapysdr0.8 soapysdr-module-rtlsdr soapysdr-module-airspy gpiod
+sudo apt install -y bluez rfkill libsoapysdr0.8 soapysdr-module-airspy gpiod
 ```
 
 De bestanden uit `deploy/` en `config.example.toml` heb je op de Pi ook nodig. Volg daarna de installatie vanaf stap 3.
@@ -327,7 +309,7 @@ Voor een ondertekende release bouw je `:app:assembleRelease` met deze omgevingsv
 | Balkje staat rechts | Kies **Left edge** bij **Screen side**, of sleep het naar links |
 | App installeert niet | Verwijder eerst de originele Slot17-app |
 | Telefoon vindt de Pi niet | Bluetooth en Locatie aan op de telefoon; op de Pi `rfkill list` en `systemctl status bluetooth` |
-| RTL-SDR wordt niet gevonden | Is de blacklist uit stap 3 geïnstalleerd? Herstart daarna de Pi |
+| Airspy wordt niet gevonden | Zie je `1d50:60a1` in `lsusb`? Controleer de udev-regels uit stap 3, haal de Airspy los en sluit hem weer aan |
 | Service stopt | `sudo journalctl -u slot17-rust.service -n 50` |
 
 ## Herkomst en licentie

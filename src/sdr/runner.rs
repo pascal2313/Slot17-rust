@@ -10,7 +10,7 @@ use tracing::{info, warn};
 use crate::config::{DspConfig, SdrConfig, SdrDriver};
 use crate::dsp::{DetectionEvent, DspPipeline, WindowReport};
 use crate::sdr::health::{StreamHealthMonitor, ADC_SATURATION_FRACTION_THRESHOLD};
-use crate::sdr::{IqWireFormat, SdrError, SdrSource};
+use crate::sdr::{SdrError, SdrSource};
 
 /// In-band SPSC chunk descriptor paired 1-to-1 with committed `Complex32` slices in `sample_ring`.
 /// Guarantees sample-exact USB discontinuity boundaries and exact per-window ADC clip counts
@@ -58,12 +58,10 @@ where
     let (mut sample_prod, mut sample_cons) = RingBuffer::<Complex32>::new(ring_capacity);
     let (mut meta_prod, mut meta_cons) = RingBuffer::<ChunkMeta>::new(num_chunks * 4);
 
-    let remove_dc = info.wire_format == IqWireFormat::Cu8;
     let mut pipeline = DspPipeline::new(
         info.sample_rate_hz,
         info.center_freq_hz,
         sdr_cfg.ppm,
-        remove_dc,
         dsp_cfg.clone(),
     )
     .map_err(SdrError::Config)?;
@@ -79,7 +77,6 @@ where
         source = %info.source_name,
         monitored_channels = pipeline.monitored_channels(),
         ring_capacity_samples = ring_capacity,
-        remove_dc,
         "Starting dedicated SDR reader thread & lock-free DSP worker"
     );
 

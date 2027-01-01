@@ -25,8 +25,6 @@ pub enum SdrError {
 /// Raw wire format delivered by an SDR or offline IQ file before `f32` conversion.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum IqWireFormat {
-    /// Unsigned 8-bit interleaved I, Q (`0..=255`, `127.5` = zero; RTL-SDR native).
-    Cu8,
     /// Signed 16-bit little-endian interleaved I, Q (`-32768..=32767`; Airspy / Slot17 `.iq`).
     Cs16,
     /// 32-bit IEEE float little-endian interleaved I, Q (`Complex32`; Slot17 `.c64`).
@@ -57,7 +55,7 @@ pub struct ReadBatch {
     pub dropped_events: u64,
 }
 
-/// Unified SDR source trait for offline IQ files, Nooelec RTL-SDR v5, and Airspy Mini.
+/// Unified SDR source trait for offline IQ files and the Airspy Mini.
 ///
 /// Converts raw wire samples directly into a caller-supplied `&mut [Complex32]` slice
 /// scaled to `[-1.0, 1.0]` full-scale (`0 dBFS`) with **zero heap allocations** per read.
@@ -86,11 +84,11 @@ pub trait SdrSource: Send {
     }
 }
 
-/// Factory opening the configured SDR source (`file`, `rtlsdr`, or `airspy`).
+/// Factory opening the configured SDR source (`file` or `airspy`).
 pub fn open_sdr_source(cfg: &SdrConfig) -> Result<Box<dyn SdrSource>, SdrError> {
     match cfg.driver {
         SdrDriver::File => Ok(Box::new(file::FileSdrSource::open(cfg)?)),
-        SdrDriver::Rtlsdr | SdrDriver::Airspy => {
+        SdrDriver::Airspy => {
             #[cfg(feature = "soapy")]
             {
                 Ok(Box::new(soapy::SoapySdrSource::open(cfg)?))
@@ -105,47 +103,6 @@ pub fn open_sdr_source(cfg: &SdrConfig) -> Result<Box<dyn SdrSource>, SdrError> 
             }
         }
     }
-}
-
-/// Fast, auto-vectorizable conversion of interleaved unsigned 8-bit RTL-SDR IQ bytes
-/// (`0..=255`, zero = `127.5`) into normalized `[-1.0, 1.0]` `Complex32`, returning
-/// `(samples_converted, clipped_samples)`.
-#[inline]
-pub fn convert_cu8_to_cf32_with_clip(raw_bytes: &[u8], out: &mut [Complex32]) -> (usize, usize) {
-    let n = (raw_bytes.len() / 2).min(out.len());
-    const SCALE: f32 = 1.0 / 127.5;
-    let mut clipped = 0usize;
-    for (pair, dst) in raw_bytes[..n * 2].chunks_exact(2).zip(out[..n].iter_mut()) {
-        let bi = pair[0];
-        let bq = pair[1];
-        if bi == 0 || bi == 255 || bq == 0 || bq == 255 {
-            clipped += 1;
-        }
-        dst.re = (bi as f32 - 127.5) * SCALE;
-        dst.im = (bq as f32 - 127.5) * SCALE;
-    }
-    (n, clipped)
-}
-
-#[inline]
-pub fn convert_cu8_to_cf32(raw_bytes: &[u8], out: &mut [Complex32]) -> usize {
-    convert_cu8_to_cf32_with_clip(raw_bytes, out).0
-}
-
-/// Fast conversion of `SoapySDR` `Complex<u8>` (`CU8`) samples into `Complex32` + 8-bit clip count.
-#[inline]
-pub fn convert_cu8_complex_to_cf32(src: &[Complex<u8>], out: &mut [Complex32]) -> (usize, usize) {
-    let n = src.len().min(out.len());
-    const SCALE: f32 = 1.0 / 127.5;
-    let mut clipped = 0usize;
-    for (&c, dst) in src[..n].iter().zip(out[..n].iter_mut()) {
-        if c.re == 0 || c.re == 255 || c.im == 0 || c.im == 255 {
-            clipped += 1;
-        }
-        dst.re = (c.re as f32 - 127.5) * SCALE;
-        dst.im = (c.im as f32 - 127.5) * SCALE;
-    }
-    (n, clipped)
 }
 
 /// Fast, auto-vectorizable conversion of little-endian interleaved `i16` IQ bytes

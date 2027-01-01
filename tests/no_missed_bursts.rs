@@ -93,7 +93,7 @@ fn unlimited() -> DspConfig {
 }
 
 fn pipeline(cfg: DspConfig) -> DspPipeline {
-    DspPipeline::new(FS, CENTER_HZ, 0.0, false, cfg).expect("pipeline")
+    DspPipeline::new(FS, CENTER_HZ, 0.0, cfg).expect("pipeline")
 }
 
 fn channels(events: &[DetectionEvent]) -> Vec<u16> {

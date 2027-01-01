@@ -224,12 +224,12 @@ pub fn convolve_real_same(input: &[Complex32], taps: &[f32], out: &mut Vec<Compl
 }
 
 /// Two-stage Digital Down-Converter (DDC) extracting a `75 kHz` narrowband candidate slice
-/// from a wideband IQ window (`6.0 MS/s`, `3.0 MS/s`, `2.56 MS/s`, `2.88 MS/s`, `2.4 MS/s`),
+/// from a wideband IQ window (`6.0 MS/s` or `3.0 MS/s`),
 /// plus `75 kHz -> 144 kHz` polyphase resampling for the PHY correlator.
 ///
 /// Matches `examine.tune` / `examine.tune_rational` in `Slot17-main`:
 /// - Stage 1 shifts a 31-tap Kaiser ($\beta = 6.0$, `200 kHz` cutoff) FIR onto the target channel
-///   so **no full-rate `sin_cos` oscillator** runs at `6 MS/s`, decimating by `8` (or `4` for RTL-SDR)
+///   so **no full-rate `sin_cos` oscillator** runs at `6 MS/s`, decimating by `8` (or `4` at `3 MS/s`)
 ///   and applying residual fine phase rotation at the decimated rate using `f64` mod-1.0 cycles.
 /// - Stage 2 runs a precomputed rational polyphase FIR to exact `75_000 Hz`.
 /// - All buffers are pre-allocated once; `extract_75k` performs **zero heap allocations**.
@@ -249,12 +249,9 @@ impl DdcExtractor {
 
     pub fn new(sample_rate_hz: u32, max_candidate_samples: usize) -> Self {
         let fs = sample_rate_hz as f64;
-        // Choose Stage 1 decimation factor so intermediate rate sits around 600..750 kHz:
+        // Choose Stage 1 decimation factor so the intermediate rate is 750 kHz:
         // - 6.0 MS/s -> ÷8 = 750 kHz (then ÷10 -> 75 kHz)
         // - 3.0 MS/s -> ÷4 = 750 kHz (then ÷10 -> 75 kHz)
-        // - 2.88 MS/s -> ÷4 = 720 kHz (then 5/48 -> 75 kHz)
-        // - 2.56 MS/s -> ÷4 = 640 kHz (then 15/128 -> 75 kHz)
-        // - 2.40 MS/s -> ÷4 = 600 kHz (then ÷8 -> 75 kHz)
         let stage1_down = if sample_rate_hz >= 4_800_000 && sample_rate_hz % 8 == 0 {
             8
         } else if sample_rate_hz >= 1_600_000 && sample_rate_hz % 4 == 0 {

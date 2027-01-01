@@ -78,31 +78,12 @@ fn bench_dsp(c: &mut Criterion) {
                 black_box(&iq_airspy),
                 10.0,
                 None,
-                false,
                 &mut cands,
             )
         });
     });
 
-    // 2. Wideband Channelizer @ 2.56 MS/s (Nooelec RTL-SDR v5, 100 channels, 50 ms chunk = 128,000 samples)
-    let fs_rtl = 2_560_000u32;
-    let n_rtl = 128_000usize; // 50 ms
-    let iq_rtl: Vec<Complex32> = (0..n_rtl)
-        .map(|i| {
-            let a = (i as f32) * 0.017;
-            Complex32::new(a.cos() * 0.02 + 0.05, a.sin() * 0.02 - 0.03)
-        })
-        .collect();
-    let mut chan_rtl = Channelizer::new(fs_rtl, 381_250_000, 0.0, n_rtl + 4096).unwrap();
-
-    group.throughput(Throughput::Elements(n_rtl as u64));
-    group.bench_function("channelizer_2560ksps_100ch_50ms", |b| {
-        b.iter(|| {
-            chan_rtl.scan_window(black_box(&iq_rtl), 10.0, None, true, &mut cands)
-        });
-    });
-
-    // 3. 2-stage DDC Extraction (26 ms candidate @ 6.0 MS/s = 156,000 samples -> 75 kHz)
+    // 2. 2-stage DDC Extraction (26 ms candidate @ 6.0 MS/s = 156,000 samples -> 75 kHz)
     let cand_len = 156_000usize;
     let mut ddc = DdcExtractor::new(fs_airspy, cand_len + 1024);
     let mut out_75k = Vec::with_capacity(4096);
@@ -118,7 +99,7 @@ fn bench_dsp(c: &mut Criterion) {
         });
     });
 
-    // 4. TETRA PHY Correlator (75 kHz -> 144 kHz RRC + 8-phase pi/4-DQPSK diff + NUB tail + coherent)
+    // 3. TETRA PHY Correlator (75 kHz -> 144 kHz RRC + 8-phase pi/4-DQPSK diff + NUB tail + coherent)
     let snippet_75k = make_synthetic_75k_nub();
     let mut correlator = BurstCorrelator::with_capacity(4096);
     // Sanity check before benchmarking

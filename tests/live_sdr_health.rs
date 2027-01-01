@@ -12,11 +12,10 @@ use slot17_rust::dsp::tetra::{
 use slot17_rust::sdr::health::StreamHealthMonitor;
 use slot17_rust::sdr::runner::run_sdr_dsp_loop;
 use slot17_rust::sdr::usb_guard::{
-    scan_sysfs_for_vid_pid, LiveSessionGuard, AIRSPY_USB_IDS, RTLSDR_USB_IDS,
+    scan_sysfs_for_vid_pid, LiveSessionGuard, AIRSPY_USB_IDS,
 };
 use slot17_rust::sdr::{
-    convert_cs16_complex_to_cf32, convert_cu8_complex_to_cf32, IqWireFormat, ReadBatch, SdrError,
-    SdrSource, StreamInfo,
+    convert_cs16_complex_to_cf32, IqWireFormat, ReadBatch, SdrError, SdrSource, StreamInfo,
 };
 
 /// Mock live SDR delivering pre-scripted `ReadBatch` chunks (normal, ADC-saturated, USB overflow)
@@ -130,7 +129,7 @@ fn make_wideband_cub_chunk(fs: u32, center_hz: u64, target_ch: u16, len: usize) 
 }
 
 #[test]
-fn single_session_guard_blocks_airspy_and_rtlsdr_reopen() {
+fn single_session_guard_blocks_airspy_reopen() {
     let flag = AtomicBool::new(false);
 
     // Offline `File` driver never claims the hardware lock
@@ -145,20 +144,18 @@ fn single_session_guard_blocks_airspy_and_rtlsdr_reopen() {
     // Even after dropping, reopening a live SDR in the same process MUST be refused!
     let reopen_airspy = LiveSessionGuard::claim_with_flag(SdrDriver::Airspy, &flag);
     assert!(reopen_airspy.is_err());
-    let reopen_rtl = LiveSessionGuard::claim_with_flag(SdrDriver::Rtlsdr, &flag);
-    assert!(reopen_rtl.is_err());
 }
 
 #[test]
-fn passive_sysfs_usb_scanner_matches_airspy_and_rtlsdr_without_device_ioctls() {
+fn passive_sysfs_usb_scanner_matches_airspy_without_device_ioctls() {
     let root = std::env::temp_dir().join("slot17_fake_sysfs_usb");
     let _ = std::fs::remove_dir_all(&root);
-    let dev_rtl = root.join("1-1.3");
-    std::fs::create_dir_all(&dev_rtl).unwrap();
-    std::fs::write(dev_rtl.join("idVendor"), "0bda\n").unwrap();
-    std::fs::write(dev_rtl.join("idProduct"), "2838\n").unwrap();
+    // Another USB device (a hub) must not be taken for the receiver
+    let dev_other = root.join("1-1.3");
+    std::fs::create_dir_all(&dev_other).unwrap();
+    std::fs::write(dev_other.join("idVendor"), "1d6b\n").unwrap();
+    std::fs::write(dev_other.join("idProduct"), "0002\n").unwrap();
 
-    assert!(scan_sysfs_for_vid_pid(&root, RTLSDR_USB_IDS));
     assert!(!scan_sysfs_for_vid_pid(&root, AIRSPY_USB_IDS));
 
     let dev_airspy = root.join("1-1.4");
@@ -171,18 +168,8 @@ fn passive_sysfs_usb_scanner_matches_airspy_and_rtlsdr_without_device_ioctls() {
 }
 
 #[test]
-fn cu8_and_cs16_rail_clipping_counters_are_exact() {
-    let cu8_in = [
-        Complex::new(128u8, 127u8), // normal
-        Complex::new(0u8, 128u8),   // min I rail clip
-        Complex::new(128u8, 255u8), // max Q rail clip
-        Complex::new(200u8, 60u8),  // normal
-    ];
+fn cs16_rail_clipping_counter_is_exact() {
     let mut out = [Complex32::new(0.0, 0.0); 4];
-    let (n8, clip8) = convert_cu8_complex_to_cf32(&cu8_in, &mut out);
-    assert_eq!(n8, 4);
-    assert_eq!(clip8, 2);
-
     let cs16_in = [
         Complex::new(1200i16, -3400i16),   // normal
         Complex::new(32767i16, 0i16),      // +rail clip
@@ -196,22 +183,22 @@ fn cu8_and_cs16_rail_clipping_counters_are_exact() {
 
 #[test]
 fn live_runner_recovers_cleanly_from_usb_overflow_and_reports_adc_saturation() {
-    let fs = 2_560_000u32;
+    let fs = 3_000_000u32;
     let center_hz = 381_250_000u64;
     let target_ch = 30u16;
 
-    // 100 ms window (`80 ms` hop + `20 ms` overlap = 256,000 samples per full window)
-    let win_samples = 256_000usize;
-    let clean_burst_win = make_wideband_cub_chunk(fs, center_hz, target_ch, win_samples + 32_000);
-    let mut partial_before_drop = vec![Complex32::new(0.01, -0.01); 64_000];
+    // 100 ms window (`80 ms` hop + `20 ms` overlap = 300,000 samples per full window)
+    let win_samples = 300_000usize;
+    let clean_burst_win = make_wideband_cub_chunk(fs, center_hz, target_ch, win_samples + 37_500);
+    let mut partial_before_drop = vec![Complex32::new(0.01, -0.01); 75_000];
     partial_before_drop[0] = Complex32::new(0.5, 0.5);
 
     let sim = SimulatedLiveSdr {
         info: StreamInfo {
-            source_name: "sim:rtlsdr".into(),
+            source_name: "sim:airspy".into(),
             center_freq_hz: center_hz,
             sample_rate_hz: fs,
-            wire_format: IqWireFormat::Cu8,
+            wire_format: IqWireFormat::Cs16,
             is_narrowband: false,
             tuning_freq_hz: None,
         },
@@ -224,7 +211,7 @@ fn live_runner_recovers_cleanly_from_usb_overflow_and_reports_adc_saturation() {
             },
             ReadBatchSpec {
                 samples: clean_burst_win,
-                clipped: 800, // > 0.1% of 256,000 -> must trigger `adc_saturated = true`!
+                clipped: 800, // > 0.1% of 300,000 -> must trigger `adc_saturated = true`!
                 dropped_events: 2,
             },
         ],

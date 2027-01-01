@@ -7,7 +7,6 @@ use crate::sdr::SdrError;
 
 /// Known USB `(idVendor, idProduct)` pairs (lowercase 4-hex) for sysfs presence checks.
 pub const AIRSPY_USB_IDS: &[(&str, &str)] = &[("1d50", "60a1")];
-pub const RTLSDR_USB_IDS: &[(&str, &str)] = &[("0bda", "2838"), ("0bda", "2832")];
 
 /// Process-wide guard enforcing **strictly one live hardware SDR session per process boot**.
 ///
@@ -56,20 +55,12 @@ pub fn wait_for_usb_device_sysfs(driver: SdrDriver, timeout: Duration) -> Result
     let wanted = match driver {
         SdrDriver::File => return Ok(()),
         SdrDriver::Airspy => AIRSPY_USB_IDS,
-        SdrDriver::Rtlsdr => RTLSDR_USB_IDS,
     };
 
     let sysfs_root = Path::new("/sys/bus/usb/devices");
     if !sysfs_root.exists() {
         // Non-Linux host or container without /sys mounted: skip passive sysfs pre-wait.
         return Ok(());
-    }
-
-    if driver == SdrDriver::Rtlsdr && Path::new("/sys/module/dvb_usb_rtl28xxu").exists() {
-        tracing::warn!(
-            "Linux DVB-T kernel driver 'dvb_usb_rtl28xxu' is loaded in /sys/module! \
-             If opening RTL-SDR fails with LIBUSB_ERROR_BUSY, blacklist dvb_usb_rtl28xxu in /etc/modprobe.d/"
-        );
     }
 
     let deadline = Instant::now() + timeout;

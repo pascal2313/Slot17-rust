@@ -311,7 +311,7 @@ fn untrained_dqpsk_time_reversed_and_cw_tones_produce_zero_false_matches() {
 }
 
 #[test]
-fn wideband_6msps_airspy_and_2560ksps_single_rtlsdr_end_to_end_pipeline() {
+fn wideband_airspy_6msps_and_3msps_file_end_to_end_pipeline() {
     // --- A) Airspy Mini mode: 6.0 MS/s, center 382.5 MHz (200 channels), 3 TDMA NUB1 bursts ---
     let fs_airspy = 6_000_000u32;
     let center_airspy = 382_500_000u64;
@@ -361,7 +361,6 @@ fn wideband_6msps_airspy_and_2560ksps_single_rtlsdr_end_to_end_pipeline() {
         fs_airspy,
         center_airspy,
         0.0,
-        false,
         DspConfig {
             threshold_db: 8.0,
             window_hop_s: 0.12,
@@ -398,66 +397,75 @@ fn wideband_6msps_airspy_and_2560ksps_single_rtlsdr_end_to_end_pipeline() {
         "expected strong SNR report"
     );
 
-    // --- B) Single Nooelec RTL-SDR v5 mode: 2.56 MS/s `.u8` file with DC spike on 381.25 MHz ---
-    let fs_rtl = 2_560_000u32;
-    let center_rtl = 381_250_000u64; // Covers channels 0..99 (380.0 - 382.5 MHz)
-    let rtl_ch = 42u16; // 380.0125 + 42 * 0.025 = 381.0625 MHz (-187.5 kHz)
-    let rtl_offset = (380_012_500.0 + (rtl_ch as f64) * 25_000.0) - (center_rtl as f64);
-    let n_rtl = (0.32 * (fs_rtl as f32)) as usize;
+    // --- B) Airspy Mini at 3.0 MS/s, read back from an int16 `.iq` file: 100 channels ---
+    let fs_half = 3_000_000u32;
+    let center_half = 381_250_000u64; // Covers channels 0..99 (380.0 - 382.5 MHz)
+    let half_ch = 42u16; // 380.0125 + 42 * 0.025 = 381.0625 MHz (-187.5 kHz)
+    let half_offset = (380_012_500.0 + (half_ch as f64) * 25_000.0) - (center_half as f64);
+    let n_half = (0.32 * (fs_half as f32)) as usize;
 
-    let burst_rtl = synth_tetra_burst(103, Some(TrainingKind::Cub), &mut rng, fs_rtl);
-    let mut raw_cu8 = Vec::with_capacity(n_rtl * 2);
-    let b_start = (0.080 * (fs_rtl as f32)) as usize;
+    let burst_half = synth_tetra_burst(103, Some(TrainingKind::Cub), &mut rng, fs_half);
+    let mut raw_cs16 = Vec::with_capacity(n_half * 4);
+    let b_start = (0.080 * (fs_half as f32)) as usize;
 
-    for idx in 0..n_rtl {
-        // Add realistic RTL2832U DC bias (+0.08, -0.06) + thermal noise
-        let mut s = rng.next_cgauss() * 0.03 + Complex32::new(0.08, -0.06);
-        if idx >= b_start && (idx - b_start) < burst_rtl.len() {
-            let b = burst_rtl[idx - b_start];
-            let cyc = ((idx as f64) * rtl_offset / (fs_rtl as f64)).rem_euclid(1.0) as f32;
+    for idx in 0..n_half {
+        let mut s = rng.next_cgauss() * 0.03;
+        if idx >= b_start && (idx - b_start) < burst_half.len() {
+            let b = burst_half[idx - b_start];
+            let cyc = ((idx as f64) * half_offset / (fs_half as f64)).rem_euclid(1.0) as f32;
             let (sn, cs) = (2.0 * PI * cyc).sin_cos();
             s += Complex32::new(b.re * cs - b.im * sn, b.re * sn + b.im * cs) * 0.25;
         }
-        let i_u8 = (s.re * 127.5 + 127.5).round().clamp(0.0, 255.0) as u8;
-        let q_u8 = (s.im * 127.5 + 127.5).round().clamp(0.0, 255.0) as u8;
-        raw_cu8.push(i_u8);
-        raw_cu8.push(q_u8);
+        for v in [s.re, s.im] {
+            let sample = (v * 32_768.0).round().clamp(-32_768.0, 32_767.0) as i16;
+            raw_cs16.extend_from_slice(&sample.to_le_bytes());
+        }
     }
 
-    let tmp_path = std::env::temp_dir().join("slot17_phase1_rtlsdr_test.u8");
-    std::fs::write(&tmp_path, &raw_cu8).expect("write temp .u8");
+    let tmp_path = std::env::temp_dir().join("slot17_phase1_airspy_3msps_test.iq");
+    std::fs::write(&tmp_path, &raw_cs16).expect("write temp .iq");
 
     let mut file_src = FileSdrSource::open_path(
         &tmp_path,
         FileSampleFormat::Auto,
-        center_rtl,
-        fs_rtl,
+        center_half,
+        fs_half,
         false,
         false,
     )
-    .expect("open temp .u8");
+    .expect("open temp .iq");
 
-    let mut rtl_pipe = DspPipeline::new(fs_rtl, center_rtl, 0.0, true, DspConfig::default())
-        .expect("create 2.56 MS/s RTL-SDR pipeline");
-    assert_eq!(rtl_pipe.monitored_channels(), 100);
+    let mut half_pipe = DspPipeline::new(fs_half, center_half, 0.0, DspConfig::default())
+        .expect("create 3 MS/s Airspy pipeline");
+    assert_eq!(half_pipe.monitored_channels(), 100);
 
-    let mut rtl_matches = Vec::new();
+    let mut half_matches = Vec::new();
     let mut read_buf = vec![Complex32::new(0.0, 0.0); 4096];
     loop {
-        let n = file_src.read_samples(&mut read_buf).expect("read .u8");
+        let n = file_src.read_samples(&mut read_buf).expect("read .iq");
         if n == 0 {
             break;
         }
-        rtl_pipe.push_samples(&read_buf[..n], |_rep, evs| {
-            rtl_matches.extend_from_slice(evs);
+        half_pipe.push_samples(&read_buf[..n], |_rep, evs| {
+            half_matches.extend_from_slice(evs);
         });
     }
-    rtl_pipe.flush_eof(|_rep, evs| rtl_matches.extend_from_slice(evs));
+    half_pipe.flush_eof(|_rep, evs| half_matches.extend_from_slice(evs));
     let _ = std::fs::remove_file(&tmp_path);
 
-    assert_eq!(rtl_matches.len(), 1, "expected 1 CUB match on single RTL-SDR");
-    assert_eq!(rtl_matches[0].tetra_channel, rtl_ch);
-    assert_eq!(rtl_matches[0].training, Some(TrainingKind::Cub));
+    assert_eq!(half_matches.len(), 1, "expected 1 CUB match at 3 MS/s");
+    assert_eq!(half_matches[0].tetra_channel, half_ch);
+    assert_eq!(half_matches[0].training, Some(TrainingKind::Cub));
+}
+
+#[test]
+fn only_airspy_sample_rates_are_accepted() {
+    for fs in [6_000_000u32, 3_000_000] {
+        assert!(Channelizer::new(fs, 382_500_000, 0.0, 16_384).is_ok());
+    }
+    for fs in [2_400_000u32, 2_560_000, 2_880_000, 10_000_000] {
+        assert!(Channelizer::new(fs, 382_500_000, 0.0, 16_384).is_err());
+    }
 }
 
 #[test]
@@ -491,7 +499,7 @@ fn pipeline_reports_the_strongest_confirmed_burst_in_a_window() {
     }
 
     let mut pipeline =
-        DspPipeline::new(fs, center_hz, 0.0, true, DspConfig::default()).expect("create pipeline");
+        DspPipeline::new(fs, center_hz, 0.0, DspConfig::default()).expect("create pipeline");
     let mut detections = Vec::new();
     pipeline.push_samples(&samples, |_report, events| {
         detections.extend_from_slice(events);
@@ -533,7 +541,7 @@ fn quiet_clock_line_suppresses_spur_without_blacklisting_l159_or_l160() {
             Channelizer::new(fs, center_hz, 0.0, sample_count).expect("create channelizer");
         channelizer.set_quiet_clock_line(quiet_clock_line);
         let mut candidates = Vec::<EnergyCandidate>::new();
-        channelizer.scan_window(&samples, 8.0, None, true, &mut candidates);
+        channelizer.scan_window(&samples, 8.0, None, &mut candidates);
         let slot_index = channelizer
             .slots()
             .iter()
@@ -589,7 +597,7 @@ fn idle_radio_pulse_is_reported_while_receiver_frequency_is_learning() {
     let run_pipeline = || {
         let cfg = DspConfig::default();
         let mut pipeline =
-            DspPipeline::new(fs, center_hz, 0.0, true, cfg).expect("create pulse test pipeline");
+            DspPipeline::new(fs, center_hz, 0.0, cfg).expect("create pulse test pipeline");
         let mut events = Vec::new();
         pipeline.push_samples(&samples, |_report, detections| {
             events.extend_from_slice(detections);
@@ -643,7 +651,7 @@ fn hot_loop_dsp_stages_perform_strictly_zero_heap_allocations() {
     let mut correlator = BurstCorrelator::with_capacity(8_192);
 
     // Warm up once so all Vec capacities are settled
-    let _ = channelizer.scan_window(&iq_win, 12.0, None, false, &mut candidates);
+    let _ = channelizer.scan_window(&iq_win, 12.0, None, &mut candidates);
     let _ = ddc.extract_75k(&iq_win[..120_000], center as f64, 382_812_500.0, &mut out_75k);
     let _ = correlator.analyse_75k(&snippet_75k, 6);
 
@@ -652,7 +660,7 @@ fn hot_loop_dsp_stages_perform_strictly_zero_heap_allocations() {
     TRACK_THIS_THREAD.with(|c| c.set(true));
 
     for _ in 0..5 {
-        let _ = channelizer.scan_window(&iq_win, 12.0, None, false, &mut candidates);
+        let _ = channelizer.scan_window(&iq_win, 12.0, None, &mut candidates);
         let _ = ddc.extract_75k(&iq_win[..120_000], center as f64, 382_812_500.0, &mut out_75k);
         let res = correlator.analyse_75k(&snippet_75k, 6);
         assert!(res.accepted);

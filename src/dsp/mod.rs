@@ -115,7 +115,6 @@ pub struct DspPipeline {
     cfg: DspConfig,
     sample_rate_hz: u32,
     center_freq_hz: u64,
-    remove_dc: bool,
 
     hop_samples: usize,
     overlap_samples: usize,
@@ -154,7 +153,6 @@ impl DspPipeline {
         sample_rate_hz: u32,
         center_freq_hz: u64,
         ppm: f32,
-        remove_dc: bool,
         cfg: DspConfig,
     ) -> Result<Self, String> {
         let hop_samples = ((cfg.window_hop_s as f64) * (sample_rate_hz as f64)).round() as usize;
@@ -177,7 +175,6 @@ impl DspPipeline {
             cfg,
             sample_rate_hz,
             center_freq_hz,
-            remove_dc,
             hop_samples,
             overlap_samples,
             window_samples,
@@ -352,7 +349,6 @@ impl DspPipeline {
             &self.window_buf[..slice_len],
             threshold_db,
             own_range,
-            self.remove_dc,
             &mut self.candidates_buf,
         );
 

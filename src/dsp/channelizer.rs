@@ -11,8 +11,10 @@ use crate::dsp::tetra::{
     SPUR_LINE_HZ, SPUR_PRESENT_RATIO, SPUR_REACH_HZ, TOTAL_TETRA_CHANNELS,
 };
 
-/// Minimum burst duration (`4.0 ms` at 6 MS/s, rounded gracefully for 0.80 ms RTL columns).
+/// Minimum burst duration (`4.0 ms`, rounded up for 0.80 ms columns).
 pub const MIN_BURST_S: f32 = 4.0e-3;
+/// Sample rates of the Airspy Mini: the whole band (200 channels) or half of it (100 channels).
+pub const SUPPORTED_SAMPLE_RATES_HZ: [u32; 2] = [6_000_000, 3_000_000];
 /// Maximum contiguous burst envelope duration (`4 * SLOT_S + 2 ms = 58.67 ms`).
 pub const MAX_BURST_S: f32 = 4.0 * (255.0 / 18_000.0) + 0.002;
 /// Minimum occupied channel bandwidth (`4.6 kHz`) to reject pure tones & narrowband clock spurs.
@@ -83,11 +85,8 @@ impl EnergyCandidate {
 
 /// Streaming zero-alloc `f32` oversampled block-FFT channelizer.
 ///
-/// Supports both:
-/// - **Airspy Mini** (`6.0 MS/s` -> `1920`-pt FFT, `8` bins/ch, `0.64 ms` frames, all **200 channels**;
-///   or `3.0 MS/s` -> `960`-pt FFT, **100 channels**)
-/// - **Single Nooelec RTL-SDR v5** (`2.56 MS/s` -> `1024`-pt FFT, `10` bins/ch, `0.80 ms` frames, **100 channels**;
-///   `2.88 MS/s` -> `1152`-pt FFT; `2.40 MS/s` -> `768`-pt FFT)
+/// For the **Airspy Mini**: `6.0 MS/s` -> `1920`-pt FFT, `8` bins/ch, `0.64 ms` frames, all
+/// **200 channels**; or `3.0 MS/s` -> `960`-pt FFT, **100 channels**.
 pub struct Channelizer {
     sample_rate_hz: u32,
     center_freq_hz: u64,
@@ -132,34 +131,27 @@ impl Channelizer {
         ppm: f32,
         max_window_samples: usize,
     ) -> Result<Self, String> {
+        if !SUPPORTED_SAMPLE_RATES_HZ.contains(&sample_rate_hz) {
+            return Err(format!(
+                "unsupported sample rate {sample_rate_hz} Hz (supported: 6_000_000 and 3_000_000 Hz)"
+            ));
+        }
+
         // Pick oversampling factor (`8` -> 3.125 kHz bins, or `10` -> 2.500 kHz bins) so every
         // 25 kHz TETRA channel (+12.5 kHz raster offset) lands on an exact integer FFT bin!
-        let bins_per_channel = if (sample_rate_hz as u64 * 8) % 25_000 == 0 {
-            let n8 = ((sample_rate_hz as u64 * 8) / 25_000) as usize;
-            let fine = sample_rate_hz as f64 / n8 as f64;
-            let base = raster_base_hz(center_freq_hz);
-            let off_bins = (base - center_freq_hz as f64) / fine;
-            if (off_bins - off_bins.round()).abs() < 1e-4 {
-                8
-            } else if (sample_rate_hz as u64 * 10) % 25_000 == 0 {
-                10
-            } else {
-                8
-            }
-        } else if (sample_rate_hz as u64 * 10) % 25_000 == 0 {
-            10
+        let off_bins =
+            (raster_base_hz(center_freq_hz) - center_freq_hz as f64) / (CHANNEL_SPACING_HZ / 8.0);
+        let bins_per_channel = if (off_bins - off_bins.round()).abs() < 1e-4 {
+            8usize
         } else {
-            return Err(format!(
-                "sample rate {sample_rate_hz} Hz does not divide 25 kHz into 8 or 10 exact FFT bins \
-                 (supported rates: 6_000_000, 3_000_000, 2_880_000, 2_560_000, 2_400_000 Hz)"
-            ));
+            10
         };
 
         let n_fft = ((sample_rate_hz as u64 * bins_per_channel as u64) / 25_000) as usize;
         let pair_frames = 2usize;
         let frame_s = (pair_frames * n_fft) as f32 / (sample_rate_hz as f32);
 
-        // Match `rtl_split.py` 0.80 ms column protection (at 0.80 ms frames, require >= 4.48 ms = 6 cols)
+        // At 0.80 ms frames (10 bins per channel), require >= 4.48 ms = 6 columns
         let joined_frame_s = (2.0 * 1920.0) / 6_000_000.0; // 0.64 ms
         let min_burst_s = if frame_s > 0.0007 {
             ((MIN_BURST_S / joined_frame_s - 1e-6).ceil()) * joined_frame_s
@@ -167,13 +159,11 @@ impl Channelizer {
             MIN_BURST_S
         };
 
-        // Usable alias-free span: 5.0 MHz at 6 MS/s, ~97.65625% at 2.56 MS/s (2.5 MHz = 100 channels)
-        let usable_hz = match sample_rate_hz {
-            6_000_000 => 5_000_000.0,
-            3_000_000 => 2_500_000.0,
-            2_880_000 | 2_560_000 => 2_500_000.0,
-            2_400_000 => 2_200_000.0,
-            other => (other as f64) * 0.85,
+        // Usable alias-free span: 5.0 MHz at 6 MS/s, 2.5 MHz (100 channels) at 3 MS/s
+        let usable_hz = if sample_rate_hz == 6_000_000 {
+            5_000_000.0
+        } else {
+            2_500_000.0
         };
 
         let base_hz = raster_base_hz(center_freq_hz);
@@ -398,36 +388,6 @@ impl Channelizer {
         self.ppm
     }
 
-    /// Estimate mean DC offset over up to 16 evenly spaced `n_fft` stretches (exact `rtl_split.py:177`
-    /// zero-on-raster-bins property so on-raster TETRA carriers never bias the DC estimate).
-    fn estimate_window_dc(&self, iq: &[Complex32]) -> Complex32 {
-        let total = iq.len();
-        if total < self.n_fft {
-            return Complex32::new(0.0, 0.0);
-        }
-        const DC_BLOCKS: usize = 16;
-        let blocks = (total / self.n_fft).min(DC_BLOCKS).max(1);
-        let span = total - self.n_fft;
-        let mut sum_re = 0.0f64;
-        let mut sum_im = 0.0f64;
-        let mut count = 0usize;
-
-        for b in 0..blocks {
-            let start = if blocks <= 1 {
-                0
-            } else {
-                (b * span) / (blocks - 1)
-            };
-            for &s in &iq[start..start + self.n_fft] {
-                sum_re += s.re as f64;
-                sum_im += s.im as f64;
-            }
-            count += self.n_fft;
-        }
-        let inv = 1.0 / (count as f64);
-        Complex32::new((sum_re * inv) as f32, (sum_im * inv) as f32)
-    }
-
     /// Run Stage 1 block-FFT channelization, P25 noise-floor estimation, burst-duration
     /// gating (`[4.0 ms, 58.67 ms]`), own-window filtering, and lazy P90 occupancy checks.
     ///
@@ -439,7 +399,6 @@ impl Channelizer {
         iq: &[Complex32],
         threshold_db: f32,
         own_range_s: Option<(f32, f32)>,
-        remove_dc: bool,
         out_candidates: &mut Vec<EnergyCandidate>,
     ) -> (usize, f32) {
         out_candidates.clear();
@@ -448,12 +407,6 @@ impl Channelizer {
         if n_frames == 0 {
             return (0, -120.0);
         }
-
-        let dc = if remove_dc {
-            self.estimate_window_dc(iq)
-        } else {
-            Complex32::new(0.0, 0.0)
-        };
 
         let inv_pair = 1.0 / (self.pair_frames as f32);
         let n_slots = self.slots.len();
@@ -468,15 +421,13 @@ impl Channelizer {
             for sub in 0..self.pair_frames {
                 let src = &iq[col_base + sub * self.n_fft..col_base + (sub + 1) * self.n_fft];
 
-                // Fused DC-subtract + Hann window (+ optional PPM oscillator) in 1 SIMD pass
+                // Fused Hann window (+ optional PPM oscillator) in 1 SIMD pass
                 if let Some(osc) = &self.hann_osc {
                     for ((dst, &s), &w_osc) in
                         self.fft_buf.iter_mut().zip(src.iter()).zip(osc.iter())
                     {
-                        let sr = s.re - dc.re;
-                        let si = s.im - dc.im;
-                        dst.re = sr * w_osc.re - si * w_osc.im;
-                        dst.im = sr * w_osc.im + si * w_osc.re;
+                        dst.re = s.re * w_osc.re - s.im * w_osc.im;
+                        dst.im = s.re * w_osc.im + s.im * w_osc.re;
                     }
                 } else {
                     for ((dst, &s), &w) in self
@@ -485,8 +436,8 @@ impl Channelizer {
                         .zip(src.iter())
                         .zip(self.hann_real.iter())
                     {
-                        dst.re = (s.re - dc.re) * w;
-                        dst.im = (s.im - dc.im) * w;
+                        dst.re = s.re * w;
+                        dst.im = s.im * w;
                     }
                 }
 

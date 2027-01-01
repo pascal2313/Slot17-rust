@@ -30,19 +30,19 @@ struct Cli {
     #[arg(short, long)]
     config: Option<PathBuf>,
 
-    /// Select SDR driver ("file", "rtlsdr", "airspy")
+    /// Select SDR driver ("file", "airspy")
     #[arg(long)]
     driver: Option<String>,
 
-    /// Direct offline IQ file path override (`.iq`, `.c64`, `.u8`)
+    /// Direct offline IQ file path override (`.iq`, `.c64`)
     #[arg(short, long)]
     input: Option<PathBuf>,
 
-    /// Override center frequency in Hz (e.g. 382500000 or 381250000)
+    /// Override center frequency in Hz (e.g. 382500000)
     #[arg(long)]
     center_freq_hz: Option<u64>,
 
-    /// Override sample rate in Hz (e.g. 6000000 or 2560000)
+    /// Override sample rate in Hz (6000000 or 3000000)
     #[arg(long)]
     sample_rate_hz: Option<u32>,
 
@@ -102,11 +102,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if let Some(drv) = cli.driver.as_deref() {
         cfg.sdr.driver = match drv.to_ascii_lowercase().as_str() {
             "file" => SdrDriver::File,
-            "rtlsdr" | "rtl" => SdrDriver::Rtlsdr,
             "airspy" => SdrDriver::Airspy,
             other => {
                 return Err(format!(
-                    "unknown --driver '{other}' (expected 'file', 'rtlsdr', or 'airspy')"
+                    "unknown --driver '{other}' (expected 'file' or 'airspy')"
                 )
                 .into())
             }

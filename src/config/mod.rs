@@ -21,7 +21,6 @@ pub enum ConfigError {
 #[serde(rename_all = "lowercase")]
 pub enum SdrDriver {
     File,
-    Rtlsdr,
     Airspy,
 }
 
@@ -30,7 +29,6 @@ impl SdrDriver {
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::File => "file",
-            Self::Rtlsdr => "rtlsdr",
             Self::Airspy => "airspy",
         }
     }
@@ -40,7 +38,6 @@ impl SdrDriver {
 #[serde(rename_all = "lowercase")]
 pub enum FileSampleFormat {
     Auto,
-    Cu8,
     Cs16,
     Cf32,
 }
@@ -88,7 +85,6 @@ pub struct SdrConfig {
     pub bias_tee: bool,
     pub usb_wait_timeout_s: u64,
     pub startup_grace_s: u64,
-    pub rtlsdr_gain_db: f32,
     pub airspy_lna_gain: u8,
     pub airspy_mixer_gain: u8,
     pub airspy_vga_gain: u8,
@@ -110,7 +106,6 @@ impl Default for SdrConfig {
             bias_tee: false,
             usb_wait_timeout_s: 15,
             startup_grace_s: 60,
-            rtlsdr_gain_db: 29.7,
             airspy_lna_gain: 12,
             airspy_mixer_gain: 12,
             airspy_vga_gain: 12,

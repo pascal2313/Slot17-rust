@@ -8,8 +8,8 @@ use serde::Deserialize;
 
 use crate::config::{FileSampleFormat, SdrConfig};
 use crate::sdr::{
-    convert_cf32le_to_cf32, convert_cs16le_to_cf32_with_clip, convert_cu8_to_cf32_with_clip,
-    count_cf32_clips, IqWireFormat, ReadBatch, SdrError, SdrSource, StreamInfo,
+    convert_cf32le_to_cf32, convert_cs16le_to_cf32_with_clip, count_cf32_clips, IqWireFormat,
+    ReadBatch, SdrError, SdrSource, StreamInfo,
 };
 
 /// Optional Slot17 sidecar JSON metadata (`<file>.json` or `<stem>.json`).
@@ -26,7 +26,7 @@ struct SidecarMetadata {
 }
 
 /// Offline IQ file reader supporting Slot17 `.iq` (`int16_iq_le`), `.c64` (`complex64_le`),
-/// `.u8` / `.cu8` (RTL-SDR unsigned 8-bit), and optional sidecar `.json` metadata.
+/// and optional sidecar `.json` metadata.
 ///
 /// Uses a fixed pre-allocated byte scratch buffer so `read_samples` performs zero allocations.
 pub struct FileSdrSource {
@@ -67,7 +67,6 @@ impl FileSdrSource {
         let sidecar = Self::try_load_sidecar(path);
 
         let wire_format = match format_override {
-            FileSampleFormat::Cu8 => IqWireFormat::Cu8,
             FileSampleFormat::Cs16 => IqWireFormat::Cs16,
             FileSampleFormat::Cf32 => IqWireFormat::Cf32,
             FileSampleFormat::Auto => Self::detect_wire_format(path, sidecar.as_ref())?,
@@ -137,7 +136,6 @@ impl FileSdrSource {
             match fmt {
                 "int16_iq_le" | "cs16" => return Ok(IqWireFormat::Cs16),
                 "complex64_le" | "cf32" => return Ok(IqWireFormat::Cf32),
-                "cu8" | "uint8_iq" => return Ok(IqWireFormat::Cu8),
                 other => {
                     return Err(SdrError::Config(format!(
                         "unsupported sidecar IQ format '{other}'"
@@ -154,7 +152,6 @@ impl FileSdrSource {
         {
             Some("iq") | Some("cs16") | Some("s16") => Ok(IqWireFormat::Cs16),
             Some("c64") | Some("cf32") | Some("fc32") => Ok(IqWireFormat::Cf32),
-            Some("u8") | Some("cu8") | Some("raw") => Ok(IqWireFormat::Cu8),
             other => Err(SdrError::Config(format!(
                 "cannot auto-detect IQ format from extension {:?}; set sdr.file.format explicitly",
                 other
@@ -165,7 +162,6 @@ impl FileSdrSource {
     #[inline]
     fn bytes_per_sample(&self) -> usize {
         match self.info.wire_format {
-            IqWireFormat::Cu8 => 2,
             IqWireFormat::Cs16 => 4,
             IqWireFormat::Cf32 => 8,
         }
@@ -209,7 +205,6 @@ impl SdrSource for FileSdrSource {
         }
 
         let (produced, clipped) = match self.info.wire_format {
-            IqWireFormat::Cu8 => convert_cu8_to_cf32_with_clip(&self.raw_buf[..whole_bytes], out),
             IqWireFormat::Cs16 => {
                 convert_cs16le_to_cf32_with_clip(&self.raw_buf[..whole_bytes], out)
             }
